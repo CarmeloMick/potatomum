@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>富豪花園出門助手</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen p-4 md:p-8">
+
+    <div class="max-w-xl mx-auto space-y-6">
+        
+        <header class="text-center py-4 border-b border-gray-800">
+            <h1 class="text-2xl font-bold text-blue-400">🏡 富豪花園出門助手</h1>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-gray-800 p-4 rounded-xl border border-blue-500/30 shadow-lg">
+                <p class="text-xs text-blue-400 font-semibold mb-1">📅 香港當地時間</p>
+                <p id="live-time" class="text-xl font-mono font-bold">載入中...</p>
+            </div>
+
+            <div class="bg-gray-800 p-4 rounded-xl border border-emerald-500/30 shadow-lg grid grid-cols-2 gap-2">
+                <div>
+                    <p class="text-xs text-emerald-400 font-semibold mb-1">🌡️ 溫度</p>
+                    <p id="temp" class="text-xl font-bold">--°C</p>
+                </div>
+                <div>
+                    <p class="text-xs text-teal-400 font-semibold mb-1">💧 濕度</p>
+                    <p id="humidity" class="text-xl font-bold">--%</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-gray-800 p-4 rounded-xl border border-purple-500/30 shadow-lg">
+            <p class="text-xs text-purple-400 font-semibold mb-1">☔ 天氣概況與降雨預測</p>
+            <p id="rain-forecast" class="text-sm font-medium mt-1">正在取得天文台數據...</p>
+        </div>
+
+        <div class="bg-gray-800 p-5 rounded-xl border border-gray-700 shadow-lg">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-lg font-bold flex items-center gap-2">🚌 富豪花園巴士到站時間</h2>
+                <button onclick="fetchAllData()" class="bg-blue-600 hover:bg-blue-700 text-xs px-3 py-1.5 rounded-lg transition-colors font-medium">
+                    🔄 刷新數據
+                </button>
+            </div>
+            
+            <div class="space-y-4">
+                <div>
+                    <h3 class="text-xs font-semibold text-amber-400 uppercase tracking-wider mb-2">📍 往 麗豪酒店 / 沙田站 方向 (大涌橋路近富豪花園)</h3>
+                    <div id="bus-list-shatin" class="space-y-2 text-sm">
+                        <p class="text-gray-400 italic">載入中...</p>
+                    </div>
+                </div>
+                
+                <hr class="border-gray-700">
+
+                <div>
+                    <h3 class="text-xs font-semibold text-cyan-400 uppercase tracking-wider mb-2">📍 往 第一城 / 馬鞍山 方向 (大涌橋路對面)</h3>
+                    <div id="bus-list-maonshan" class="space-y-2 text-sm">
+                        <p class="text-gray-400 italic">載入中...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // 1. 實時更新香港時間
+        function updateTime() {
+            const now = new Date();
+            const options = { timeZone: 'Asia/Hong_Kong', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' };
+            const formatter = new Intl.DateTimeFormat('zh-HK', options);
+            document.getElementById('live-time').innerText = formatter.format(now).replace(/\//g, '-');
+        }
+        setInterval(updateTime, 1000);
+        updateTime();
+
+        // 2. 獲取天文台數據 (現時天氣 + 今日預報)
+        async function fetchWeather() {
+            try {
+                // 現時天氣
+                const rhrreadRes = await fetch('https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=tc');
+                const weatherData = await rhrreadRes.json();
+                document.getElementById('temp').innerText = `${weatherData.temperature.data[0].value}°C`;
+                document.getElementById('humidity').innerText = `${weatherData.humidity.data[0].value}%`;
+
+                // 今日預報 (判斷會否下雨)
+                const fndRes = await fetch('https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=fnd&lang=tc');
+                const forecastData = await fndRes.json();
+                const todayForecast = forecastData.weatherForecast[0].forecastweather;
+                
+                let rainHint = todayForecast.includes('雨') 
+                    ? `⚠️ 有雨：${todayForecast}` 
+                    : `☀️ 穩定：${todayForecast}`;
+                document.getElementById('rain-forecast').innerText = rainHint;
+            } catch (error) {
+                console.error("無法獲取天氣數據:", error);
+                document.getElementById('rain-forecast').innerText = "天氣數據更新失敗，請檢查網絡。";
+            }
+        }
+
+        // 3. 獲取九巴 ETA 數據
+        async function fetchBusETA(stopId, elementId) {
+            const container = document.getElementById(elementId);
+            try {
+                const res = await fetch(`https://data.etabus.gov.hk/v1/transport/kmb/stop-eta/${stopId}`);
+                const json = await res.json();
+                const data = json.data;
+
+                // 篩選富豪花園常見的主要路線
+                const targetRoutes = ['49X', '86K', '89X', '284', '80X', '85A'];
+                
+                // 整理數據：過濾、計算剩餘時間
+                let etaMap = {};
+                const now = new Date();
+
+                data.forEach(item => {
+                    if (targetRoutes.includes(item.route) && item.eta) {
+                        const etaTime = new Date(item.eta);
+                        const diffMins = Math.ceil((etaTime - now) / 1000 / 60);
+                        
+                        if (!etaMap[item.route]) {
+                            etaMap[item.route] = { dest: item.dest_tc, times: [] };
+                        }
+                        if (diffMins >= 0 && etaMap[item.route].times.length < 2) { // 每條線只取最接近的2班車
+                            etaMap[item.route].times.push(diffMins <= 0 ? "即將到達" : `${diffMins} 分鐘`);
+                        }
+                    }
+                });
+
+                // 渲染到網頁
+                if (Object.keys(etaMap).length === 0) {
+                    container.innerHTML = `<p class="text-gray-500 italic">目前沒有巴士班次資訊</p>`;
+                    return;
+                }
+
+                let html = '';
+                for (let route in etaMap) {
+                    const bus = etaMap[route];
+                    const timeLabels = bus.times.map(t => `<span class="bg-gray-700 px-2 py-1 rounded font-bold text-emerald-400 text-xs">${t}</span>`).join(' ');
+                    html += `
+                        <div class="flex justify-between items-center bg-gray-900/50 p-2 rounded-lg border border-gray-700/50">
+                            <div class="flex items-center gap-3">
+                                <span class="bg-red-600 text-white font-bold px-2 py-0.5 rounded text-xs w-12 text-center">${route}</span>
+                                <span class="text-gray-300">往 ${bus.dest}</span>
+                            </div>
+                            <div class="flex gap-1.5">${timeLabels || '<span class="text-gray-500">暫無班次</span>'}</div>
+                        </div>
+                    `;
+                }
+                container.innerHTML = html;
+
+            } catch (error) {
+                console.error("無法獲取巴士數據:", error);
+                container.innerHTML = `<p class="text-red-400 italic">巴士數據更新失敗</p>`;
+            }
+        }
+
+        // 總和呼叫函數
+        function fetchAllData() {
+            fetchWeather();
+            // TA02-N-1300-0: 富豪花園站 (往沙田站/九龍)
+            fetchBusETA('TA02-N-1300-0', 'bus-list-shatin');
+            // TA02-S-1300-0: 富豪花園站 (往第一城/馬鞍山)
+            fetchBusETA('TA02-S-1300-0', 'bus-list-maonshan');
+        }
+
+        // 網頁載入時自動執行，之後每 60 秒自動刷新
+        fetchAllData();
+        setInterval(fetchAllData, 60000);
+    </script>
+</body>
+</html>
